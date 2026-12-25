@@ -255,13 +255,26 @@ final class Discovery {
 
 enum PortProbe {
     private static let queue = DispatchQueue(label: "freeremote.probe")
+    /// Together these outlast the timeout, after which the other connections make room.
+    private static let tries = 4
+    private static let retryPause: Duration = .milliseconds(400)
 
     /// TCP connect-and-drop. Nothing is sent, so the TV never notices.
     static func isOpen(_ host: String, _ port: UInt16, timeout: TimeInterval = 0.9) async -> Bool {
+        for _ in 0..<tries where !Task.isCancelled {
+            if let open = await connect(host, port, timeout: timeout) { return open }
+            try? await Task.sleep(for: retryPause)
+        }
+        return false
+    }
+
+    /// Returns nil if the system had no room for another connection, so the host was never asked.
+    /// iPhones hit this during the subnet sweep.
+    private static func connect(_ host: String, _ port: UInt16, timeout: TimeInterval) async -> Bool? {
         await withCheckedContinuation { continuation in
             let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
             var done = false
-            let finish: (Bool) -> Void = { open in
+            let finish: (Bool?) -> Void = { open in
                 guard !done else { return }
                 done = true
                 connection.cancel()
@@ -270,6 +283,7 @@ enum PortProbe {
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready: finish(true)
+                case .waiting(.posix(.ENOMEM)): finish(nil)
                 case .failed, .waiting: finish(false)
                 default: break
                 }
