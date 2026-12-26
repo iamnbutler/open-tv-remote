@@ -261,9 +261,9 @@ enum PortProbe {
 
     /// TCP connect-and-drop. Nothing is sent, so the TV never notices.
     static func isOpen(_ host: String, _ port: UInt16, timeout: TimeInterval = 0.9) async -> Bool {
-        for _ in 0..<tries where !Task.isCancelled {
+        for attempt in 1...tries where !Task.isCancelled {
             if let open = await connect(host, port, timeout: timeout) { return open }
-            try? await Task.sleep(for: retryPause)
+            if attempt < tries { try? await Task.sleep(for: retryPause) }
         }
         return false
     }
