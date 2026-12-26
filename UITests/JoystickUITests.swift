@@ -44,10 +44,13 @@ final class JoystickUITests: XCTestCase {
         let back = app.buttons["Back"]
         let home = app.buttons["Home"]
         let keyboard = app.buttons["remoteKeyboardSheet"]
-        let picker = app.buttons["remoteMode-keyboard"]
+        let firstMode = app.buttons["remoteMode-standard"]
+        let lastMode = app.buttons["remoteMode-eyesFree"]
+        XCTAssertLessThan(firstMode.frame.minX, back.frame.midX)
+        XCTAssertGreaterThan(lastMode.frame.maxX, home.frame.midX)
         for button in [back, home, keyboard] {
             XCTAssertTrue(button.isHittable)
-            XCTAssertGreaterThan(button.frame.minY, picker.frame.maxY)
+            XCTAssertGreaterThan(button.frame.minY, firstMode.frame.maxY)
         }
         XCTAssertLessThan(back.frame.maxX, ok.frame.minX)
         XCTAssertLessThan(back.frame.maxY, ok.frame.minY)

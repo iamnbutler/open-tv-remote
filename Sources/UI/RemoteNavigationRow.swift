@@ -8,19 +8,16 @@ struct RemoteNavigationRow: View {
     let home: () -> Void
 
     var body: some View {
-        RemoteModePicker(selection: $selection, modes: modes)
-            // Keep the picker in place when Back and Home move onto the directional pad.
-            .padding(.horizontal, 48 + 8)
-            .frame(height: 54)
-            .overlay {
-                if selection != .standard {
-                    HStack {
-                        navigationButton("Back", symbol: "arrow.uturn.backward", action: back)
-                        Spacer()
-                        navigationButton("Home", symbol: "house.fill", action: home)
-                    }
-                }
+        HStack(spacing: 8) {
+            if selection != .standard {
+                navigationButton("Back", symbol: "arrow.uturn.backward", action: back)
             }
+            RemoteModePicker(selection: $selection, modes: modes)
+            if selection != .standard {
+                navigationButton("Home", symbol: "house.fill", action: home)
+            }
+        }
+        .frame(height: 54)
     }
 
     private func navigationButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
