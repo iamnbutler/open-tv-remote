@@ -38,39 +38,88 @@ struct VolumeButtons: UIViewRepresentable {
     final class Coordinator {
         weak var volumeView: MPVolumeView?
         var onPress: ((RemoteKey) -> Void)?
+        private var hold = VolumeHold()
         private var observation: NSKeyValueObservation?
-        private var original: Float?
-        /// Room to move both ways, so every press changes the volume and gets noticed.
-        private static let resting: Float = 0.5
+        private var lifecycle: [NSObjectProtocol] = []
+        private var letGo: DispatchWorkItem?
+        private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+        init() {
+            // Let go the moment the app stops being frontmost, before SwiftUI gets round to
+            // updating `isEnabled`, so the person's volume is back before they're in another app.
+            let center = NotificationCenter.default
+            for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+                lifecycle.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.stop() }
+                })
+            }
+        }
+
+        deinit { lifecycle.forEach(NotificationCenter.default.removeObserver) }
 
         func start() {
-            guard observation == nil else { return }
+            guard !hold.isHolding, UIApplication.shared.applicationState == .active else { return }
+            letGo?.cancel()
+            letGo = nil
             let session = AVAudioSession.sharedInstance()
             // Ambient mixes with other audio and follows the silent switch: this never plays anything.
             try? session.setCategory(.ambient, options: .mixWithOthers)
             guard (try? session.setActive(true)) != nil else { return }
-            original = session.outputVolume
-            observation = session.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
-                guard let new = change.newValue, let old = change.oldValue else { return }
-                Task { @MainActor in self?.volumeChanged(from: old, to: new) }
+            if observation == nil {
+                observation = session.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
+                    guard let new = change.newValue, let old = change.oldValue else { return }
+                    Task { @MainActor in self?.volumeChanged(from: old, to: new) }
+                }
             }
-            setVolume(Self.resting)
+            apply(hold.start(current: session.outputVolume))
+            endBackgroundTask()
         }
 
         func stop() {
-            guard let observation else { return }
-            observation.invalidate()
-            self.observation = nil
-            if let original { setVolume(original) }
-            original = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            guard hold.isHolding else { return }
+            // Keep the session and the observer until the restore is seen to land, with a little
+            // background time so it can, then let go of the audio session either way.
+            if backgroundTask == .invalid {
+                backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in
+                    MainActor.assumeIsolated { self?.release() }
+                }
+            }
+            // Holds on to self: if the view is gone, this still hands the audio session back.
+            let work = DispatchWorkItem { MainActor.assumeIsolated { self.release() } }
+            letGo = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+            apply(hold.stop())
         }
 
         private func volumeChanged(from old: Float, to new: Float) {
-            // Our own reset back to resting.
-            guard abs(new - Self.resting) > 0.001 else { return }
-            onPress?(new > old ? .volumeUp : .volumeDown)
-            setVolume(Self.resting)
+            apply(hold.volumeChanged(from: old, to: new))
+        }
+
+        private func apply(_ effects: [VolumeHold.Effect]) {
+            for effect in effects {
+                switch effect {
+                case .set(let value): setVolume(value)
+                case .press(let key): onPress?(key)
+                case .restored: if !hold.isHolding { release() }
+                }
+            }
+        }
+
+        /// Stops watching the volume and hands audio back to other apps.
+        private func release() {
+            letGo?.cancel()
+            letGo = nil
+            guard !hold.isHolding else { return }
+            observation?.invalidate()
+            observation = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            endBackgroundTask()
+        }
+
+        private func endBackgroundTask() {
+            guard backgroundTask != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
         }
 
         private func setVolume(_ value: Float) {
