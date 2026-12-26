@@ -37,6 +37,32 @@ final class JoystickUITests: XCTestCase {
         XCTAssertTrue(entry.exists)
     }
 
+    func testDirectionalPadShortcuts() {
+        launch(openMode: false)
+        let ok = app.buttons["OK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 10))
+        let back = app.buttons["Back"]
+        let home = app.buttons["Home"]
+        let keyboard = app.buttons["remoteKeyboardSheet"]
+        let firstMode = app.buttons["remoteMode-standard"]
+        let lastMode = app.buttons["remoteMode-eyesFree"]
+        XCTAssertLessThan(firstMode.frame.minX, back.frame.midX)
+        XCTAssertGreaterThan(lastMode.frame.maxX, home.frame.midX)
+        for button in [back, home, keyboard] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertGreaterThan(button.frame.minY, firstMode.frame.maxY)
+        }
+        XCTAssertLessThan(back.frame.maxX, ok.frame.minX)
+        XCTAssertLessThan(back.frame.maxY, ok.frame.minY)
+        XCTAssertGreaterThan(home.frame.minX, ok.frame.maxX)
+        XCTAssertLessThan(home.frame.maxY, ok.frame.minY)
+        XCTAssertGreaterThan(keyboard.frame.minX, ok.frame.maxX)
+        XCTAssertGreaterThan(keyboard.frame.minY, ok.frame.maxY)
+
+        keyboard.tap()
+        XCTAssertTrue(app.staticTexts["Type on your TV"].waitForExistence(timeout: 5))
+    }
+
     func testTapBackAndHome() {
         launch()
         stick.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()

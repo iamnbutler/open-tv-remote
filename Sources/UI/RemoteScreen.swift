@@ -68,7 +68,7 @@ struct RemoteScreen: View {
 
     @ViewBuilder private var pad: some View {
         switch mode {
-        case .dpad: DPadView()
+        case .dpad: DPadWithShortcuts()
         case .keyboard: KeyboardPadView()
         case .keypad: KeypadView()
         }
@@ -152,6 +152,64 @@ struct RemoteScreen: View {
     }
 }
 
+// MARK: - Directional pad shortcuts
+
+private struct DPadWithShortcuts: View {
+    @Environment(AppModel.self) private var model
+    private let buttonSize: CGFloat = 48
+
+    var body: some View {
+        GeometryReader { geo in
+            let radius = min(geo.size.width, geo.size.height) / 2
+            let corner = hypot((geo.size.width - buttonSize) / 2, (geo.size.height - buttonSize) / 2)
+            // Reserve the pad's 6-point rim and a 10-point gap before insetting the shortcuts.
+            let maxRadius = max(0, corner - buttonSize / 2 - 6 - 10)
+            let inset = min(16, max(0, (maxRadius - radius) / 2))
+
+            DPadView()
+                .frame(maxWidth: maxRadius * 2, maxHeight: maxRadius * 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topLeading) {
+                    navigationButton(.back, symbol: "arrow.uturn.backward").padding(inset)
+                }
+                .overlay(alignment: .topTrailing) {
+                    navigationButton(.home, symbol: "house.fill").padding(inset)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    KeyboardButton().padding(inset)
+                }
+        }
+    }
+
+    private func navigationButton(_ key: RemoteKey, symbol: String) -> some View {
+        Button { model.press(key) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Theme.label)
+                .frame(width: buttonSize, height: buttonSize)
+                .background(KeySurface(shape: Circle()))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!model.remoteCommandsAvailable)
+        .accessibilityLabel(key.accessibilityName)
+    }
+}
+
+private struct KeyboardButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        KeyCap(shape: Circle(), accessibilityLabel: "Keyboard") {
+            model.showingKeyboard = true
+        } label: {
+            Image(systemName: "keyboard").font(.system(size: 16, weight: .semibold))
+        }
+        .frame(width: 48, height: 48)
+        .accessibilityIdentifier("remoteKeyboardSheet")
+    }
+}
+
 // MARK: - Top bar
 
 private struct TopBar: View {
@@ -187,12 +245,7 @@ private struct TopBar: View {
             .buttonStyle(.plain)
             .accessibilityHint("Choose which TV to control")
 
-            KeyCap(shape: Circle(), accessibilityLabel: "Keyboard") {
-                model.showingKeyboard = true
-            } label: {
-                Image(systemName: "keyboard").font(.system(size: 16, weight: .semibold))
-            }
-            .frame(width: 48, height: 48)
+            if model.remoteControlMode != .standard { KeyboardButton() }
 
             SettingsButton().frame(width: 48, height: 48)
         }

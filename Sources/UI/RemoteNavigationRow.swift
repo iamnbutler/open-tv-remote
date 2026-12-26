@@ -9,9 +9,13 @@ struct RemoteNavigationRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            navigationButton("Back", symbol: "arrow.uturn.backward", action: back)
+            if selection != .standard {
+                navigationButton("Back", symbol: "arrow.uturn.backward", action: back)
+            }
             RemoteModePicker(selection: $selection, modes: modes)
-            navigationButton("Home", symbol: "house.fill", action: home)
+            if selection != .standard {
+                navigationButton("Home", symbol: "house.fill", action: home)
+            }
         }
         .frame(height: 54)
     }
@@ -75,6 +79,7 @@ private struct RemoteModePicker: View {
         }
         .background(Capsule().fill(Theme.well))
         .overlay(Capsule().strokeBorder(.white.opacity(0.05), lineWidth: 1))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("remoteModePicker")
     }
 }
